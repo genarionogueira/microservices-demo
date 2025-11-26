@@ -1,10 +1,13 @@
 [tool.poetry]
-name = "graphql-strawberry-hello-world"
+name = "deals-service"
 version = "0.1.0"
-description = "A minimal GraphQL microservice using Strawberry GraphQL with FastAPI"
+description = "Deals origination service for trading platform using Strawberry GraphQL with FastAPI"
 authors = ["Your Name <you@example.com>"]
 readme = "README.md"
-packages = [{include = "graphql_service", from = "src"}]
+packages = [
+    {include = "deals_svc", from = "src"},
+    {include = "service", from = "src"}
+]
 
 [tool.poetry.dependencies]
 python = "^3.11"
@@ -14,6 +17,7 @@ uvicorn = {extras = ["standard"], version = "^0.27.0"}
 redis = "^5.0.0"
 motor = "^3.3.0"
 python-dotenv = "^1.0.0"
+pydantic = "^2.0.0"
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^7.4.4"

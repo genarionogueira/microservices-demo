@@ -1,8 +1,10 @@
+"""Generic heartbeat service for the service framework."""
+
 import asyncio
 import uuid
 from datetime import datetime
 from typing import Optional
-from .redis_client import RedisClient
+from .datasources import RedisClient
 
 
 class HeartbeatService:
@@ -10,7 +12,7 @@ class HeartbeatService:
     
     _task: Optional[asyncio.Task] = None
     _running: bool = False
-    _service_name: str = "graphql-service"
+    _service_name: str = "service"
     
     @classmethod
     async def start(cls, service_name: Optional[str] = None) -> None:
@@ -56,4 +58,9 @@ class HeartbeatService:
                 # Log error but continue running
                 print(f"Heartbeat error: {e}")
                 await asyncio.sleep(1)
+    
+    @classmethod
+    def is_running(cls) -> bool:
+        """Check if the heartbeat service is running."""
+        return cls._running
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Test script for GraphQL Microservice with Redis and MongoDB.
+Test script for Deals Origination Service with Redis and MongoDB.
 Run with: poetry run python scripts/test_all.py
 """
 
@@ -107,11 +107,20 @@ async def test_health() -> None:
             
             if response.status_code == 200:
                 data = response.json()
-                if "status" in data:
+                required_fields = ["status", "redis", "mongodb", "origination"]
+                missing_fields = [field for field in required_fields if field not in data]
+                
+                if not missing_fields:
                     print_success("Health check endpoint")
                     print(f"Response: {data}")
+                    
+                    # Check origination service status
+                    if data.get("origination") == "running":
+                        print_success("Origination service is running")
+                    else:
+                        print_error("Origination service is not running")
                 else:
-                    print_error("Health check endpoint - missing status field")
+                    print_error(f"Health check endpoint - missing fields: {missing_fields}")
                     print(f"Response: {response.text}")
             else:
                 print_error(f"Health check endpoint (status code: {response.status_code})")
@@ -168,28 +177,33 @@ async def test_graphql_mutation(mutation_name: str, mutation: str, description: 
             if isinstance(result, dict) and result and "errors" not in result:
                 print_success(mutation_name)
                 print(f"Response: {result}")
+                return result
             elif isinstance(result, dict) and "errors" in result:
                 print_error(f"{mutation_name} - GraphQL errors")
                 print(f"Errors: {result.get('errors', [])}")
+                return None
             elif result is None:
                 print_error(f"{mutation_name} - No data returned")
+                return None
             else:
                 # Result is valid data (could be a dict with the mutation result)
                 print_success(mutation_name)
                 print(f"Response: {result}")
+                return result
     except Exception as e:
         print_error(f"{mutation_name}: {e}")
         import traceback
         print(f"{Fore.YELLOW}Error details:{Style.RESET_ALL}")
         traceback.print_exc()
+        return None
 
 
 async def test_subscription() -> None:
-    """Test GraphQL subscription."""
+    """Test GraphQL subscription for deal updates."""
     print_header("Testing GraphQL Subscription")
-    print_step("Testing heartbeat subscription")
+    print_step("Testing dealUpdates subscription")
     
-    print_test("Subscribing to heartbeat stream (will wait up to 5 seconds for messages)")
+    print_test("Subscribing to deal updates stream (will wait up to 10 seconds for messages)")
     print_progress("Converting HTTP URL to WebSocket URL...")
     
     # Convert HTTP URL to WebSocket URL
@@ -199,46 +213,60 @@ async def test_subscription() -> None:
     
     subscription_query = """
     subscription {
-        heartbeat {
-            id
-            timestamp
-            serviceName
+        dealUpdates {
+            eventType
+            deal {
+                id
+                amount
+                borrower
+                status
+                interestRate
+                termMonths
+                createdAt
+                updatedAt
+            }
         }
     }
     """
     
     print_progress("Sending subscription request...")
-    print_progress("Waiting for heartbeat messages (timeout: 5 seconds)...")
+    print_progress("Waiting for deal update messages (timeout: 10 seconds)...")
+    print_progress("Note: Origination service generates deals every 5 seconds, so you should receive messages")
     
     try:
         transport = WebsocketsTransport(url=ws_url)
         async with Client(transport=transport, fetch_schema_from_transport=False) as session:
             message_count = 0
+            event_types = set()
             
             async def collect_messages():
                 """Collect messages from subscription with timeout."""
-                nonlocal message_count
+                nonlocal message_count, event_types
                 try:
                     async for result in session.subscribe(gql(subscription_query)):
-                        # gql library returns data directly, check for heartbeat field
+                        # gql library returns data directly, check for dealUpdates field
                         if result is not None:
                             # Debug: print what we received
                             print_progress(f"Received raw result: {type(result)} - {result}")
                             
                             if isinstance(result, dict):
-                                # Check if we have heartbeat data
-                                if "heartbeat" in result:
+                                # Check if we have dealUpdates data
+                                if "dealUpdates" in result:
+                                    deal_update = result["dealUpdates"]
                                     message_count += 1
-                                    print_progress(f"Received message #{message_count}")
-                                    print_success("Received heartbeat message")
-                                    print(f"Message: {result}")
+                                    event_type = deal_update.get("eventType", "UNKNOWN")
+                                    event_types.add(event_type)
+                                    
+                                    print_progress(f"Received message #{message_count} - Event: {event_type}")
+                                    print_success(f"Received deal update: {event_type}")
+                                    print(f"Message: {deal_update}")
                                     
                                     if message_count >= 3:
                                         break
                                 elif result:  # Any non-empty dict is valid
                                     message_count += 1
                                     print_progress(f"Received message #{message_count}")
-                                    print_success("Received heartbeat message")
+                                    print_success("Received deal update message")
                                     print(f"Message: {result}")
                                     
                                     if message_count >= 3:
@@ -249,20 +277,22 @@ async def test_subscription() -> None:
                     print_progress(f"Error in subscription loop: {e}")
                     raise
             
-            # Run subscription with 5 second timeout
+            # Run subscription with 10 second timeout (origination generates every 5 seconds)
             try:
-                await asyncio.wait_for(collect_messages(), timeout=5.0)
+                await asyncio.wait_for(collect_messages(), timeout=10.0)
             except asyncio.TimeoutError:
-                print_progress("Timeout reached (5 seconds)")
+                print_progress("Timeout reached (10 seconds)")
             except Exception as e:
                 print_progress(f"Subscription error: {e}")
             
             if message_count > 0:
                 print_success(f"Subscription test (received {message_count} message(s))")
+                if event_types:
+                    print_progress(f"Event types received: {', '.join(event_types)}")
             else:
                 print_error("Subscription test (no messages received within timeout)")
-                print(f"{Fore.YELLOW}Note: Make sure the heartbeat service is running and publishing messages{Style.RESET_ALL}")
-                print(f"{Fore.YELLOW}Heartbeats are sent every 1 second, so you should receive messages quickly{Style.RESET_ALL}")
+                print(f"{Fore.YELLOW}Note: Make sure the origination service is running and generating deals{Style.RESET_ALL}")
+                print(f"{Fore.YELLOW}Deals are generated every 5 seconds, so you should receive messages quickly{Style.RESET_ALL}")
                 print(f"{Fore.YELLOW}WebSocket URL used: {ws_url}{Style.RESET_ALL}")
     except ImportError:
         print_skip("Subscription test (websockets transport not available)")
@@ -277,7 +307,7 @@ async def test_subscription() -> None:
 
 async def main() -> None:
     """Main test execution."""
-    print_header("GraphQL Microservice Test Suite")
+    print_header("Deals Origination Service Test Suite")
     print(f"Base URL: {BASE_URL}")
     print(f"GraphQL URL: {GRAPHQL_URL}")
     print(f"Health URL: {HEALTH_URL}")
@@ -296,45 +326,106 @@ async def main() -> None:
     # Test GraphQL queries
     print_header("Testing GraphQL Queries")
     
-    print_step("Hello query test")
+    print_step("Deals query test")
     await test_graphql_query(
-        "hello",
-        "query { hello(name: \"TestUser\") }",
-        "Hello query"
-    )
-    
-    print_step("Redis connection test")
-    await test_graphql_query(
-        "testRedisConnection",
-        "query { testRedisConnection }",
-        "Redis connection test"
-    )
-    
-    print_step("MongoDB read test")
-    await test_graphql_query(
-        "testMongoRead",
-        "query { testMongoRead(limit: 5) }",
-        "MongoDB read test"
+        "deals",
+        """
+        query {
+            deals {
+                id
+                amount
+                borrower
+                status
+                interestRate
+                termMonths
+                createdAt
+                updatedAt
+            }
+        }
+        """,
+        "Query all deals"
     )
     
     # Test GraphQL mutations
     print_header("Testing GraphQL Mutations")
     
-    print_step("MongoDB write test")
-    await test_graphql_mutation(
-        "testMongoWrite",
-        "mutation { testMongoWrite(data: \"Test data from script\") }",
-        "MongoDB write test"
+    print_step("Add deal mutation test")
+    add_result = await test_graphql_mutation(
+        "addDeal",
+        """
+        mutation {
+            addDeal(
+                amount: 250000.0
+                borrower: "Test Company Inc"
+                interestRate: 6.5
+                termMonths: 36
+            ) {
+                id
+                amount
+                borrower
+                status
+                interestRate
+                termMonths
+            }
+        }
+        """,
+        "Add a new deal"
     )
     
-    # Test reading the data we just wrote
-    print_step("MongoDB read after write test")
-    print_test("Reading back the data we just wrote")
+    # Extract deal ID for deletion test
+    deal_id = None
+    if add_result and "addDeal" in add_result:
+        deal_id = add_result["addDeal"].get("id")
+        if deal_id:
+            print_progress(f"Created deal with ID: {deal_id}")
+    
+    # Test reading deals after adding one
+    print_step("Deals query after adding test")
     await test_graphql_query(
-        "testMongoReadAfterWrite",
-        "query { testMongoRead(limit: 5) }",
-        "MongoDB read after write"
+        "dealsAfterAdd",
+        """
+        query {
+            deals {
+                id
+                amount
+                borrower
+                status
+            }
+        }
+        """,
+        "Query deals after adding one"
     )
+    
+    # Test delete mutation if we have a deal ID
+    if deal_id:
+        print_step("Delete deal mutation test")
+        await test_graphql_mutation(
+            "deleteDeal",
+            f"""
+            mutation {{
+                deleteDeal(id: "{deal_id}")
+            }}
+            """,
+            f"Delete deal with ID: {deal_id}"
+        )
+        
+        # Test reading deals after deletion
+        print_step("Deals query after deletion test")
+        await test_graphql_query(
+            "dealsAfterDelete",
+            """
+            query {
+                deals {
+                    id
+                    amount
+                    borrower
+                }
+            }
+            """,
+            "Query deals after deleting one"
+        )
+    else:
+        print_skip("Delete deal mutation test (no deal ID available)")
     
     # Test subscription
     print_step("GraphQL subscription test")
@@ -361,4 +452,3 @@ async def main() -> None:
 
 if __name__ == "__main__":
     asyncio.run(main())
-

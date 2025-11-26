@@ -30,8 +30,8 @@ services:
       timeout: 3s
       retries: 5
 
-  microservice:
-    container_name: microservice
+  deals-svc:
+    container_name: deals-svc
     build:
       context: .
       dockerfile: Dockerfile
