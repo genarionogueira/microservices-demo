@@ -6,6 +6,7 @@ from typing import Any, Callable, Dict, List, Optional, Type
 from fastapi import FastAPI
 from pydantic import BaseModel
 from strawberry import Schema
+from strawberry.federation import Schema as FederationSchema
 from strawberry.fastapi import GraphQLRouter
 from dotenv import load_dotenv
 
@@ -52,7 +53,9 @@ def create_service(
     background_services: Optional[List[Type[BackgroundService]]] = None,
     title: Optional[str] = None,
     version: str = "0.1.0",
-    health_check_callback: Optional[Callable[[], Dict[str, Any]]] = None
+    health_check_callback: Optional[Callable[[], Dict[str, Any]]] = None,
+    enable_federation: bool = False,
+    additional_types: Optional[List[Type]] = None
 ) -> FastAPI:
     """
     Create a FastAPI service with GraphQL, datasources, and common infrastructure.
@@ -67,6 +70,8 @@ def create_service(
         title: Optional service title (defaults to service_name)
         version: Service version
         health_check_callback: Optional callback for custom health check data
+        enable_federation: Enable Apollo Federation support
+        additional_types: Additional Strawberry types to include in schema (e.g., federation extensions)
     
     Returns:
         Configured FastAPI application
@@ -76,12 +81,23 @@ def create_service(
     strawberry_types = convert_models(pydantic_models)
     register_strawberry_types(service_name, strawberry_types)
     
-    # Create GraphQL schema
-    schema = Schema(
-        query=query_resolver,
-        mutation=mutation_resolver,
-        subscription=subscription_resolver
-    )
+    # Create GraphQL schema (federation or standard)
+    if enable_federation:
+        # For federation, we need to collect all strawberry types to register them
+        # This includes any federation types defined in the resolvers module
+        schema = FederationSchema(
+            query=query_resolver,
+            mutation=mutation_resolver,
+            subscription=subscription_resolver,
+            types=additional_types or [],
+            enable_federation_2=True
+        )
+    else:
+        schema = Schema(
+            query=query_resolver,
+            mutation=mutation_resolver,
+            subscription=subscription_resolver
+        )
     
     # Create lifespan manager
     @asynccontextmanager

@@ -1,8 +1,9 @@
 """Generic MongoDB and Redis client classes for the service framework."""
 
+import asyncio
 import os
 import json
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, AsyncGenerator, Tuple
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase, AsyncIOMotorCollection
 import redis.asyncio as redis
 from redis.asyncio import Redis
@@ -211,4 +212,55 @@ class RedisClient:
         if cls._client:
             await cls._client.close()
             cls._client = None
+
+    @classmethod
+    async def subscribe_stream(
+        cls,
+        stream_name: str,
+        start_id: str = "$",
+        block_ms: int = 1000,
+        count: int = 10,
+    ) -> AsyncGenerator[Tuple[str, Dict[str, str]], None]:
+        """
+        Consume a Redis stream as an async generator with replay support.
+
+        Args:
+            stream_name: Name of the Redis stream to consume.
+            start_id: Initial ID to start after (exclusive XREAD semantics).
+            block_ms: Block timeout in milliseconds for XREAD.
+            count: Maximum number of entries to read per XREAD call.
+
+        Yields:
+            Tuples of (message_id, message_data).
+        """
+        last_id = start_id
+
+        while True:
+            try:
+                client = await cls.get_client()
+                # Redis XREAD returns entries with IDs strictly greater than last_id
+                messages = await client.xread(
+                    {stream_name: last_id},
+                    count=count,
+                    block=block_ms,
+                )
+
+                if not messages:
+                    # When block_ms is zero, avoid busy-spinning
+                    if block_ms == 0:
+                        await asyncio.sleep(0.1)
+                    continue
+
+                for _stream, stream_messages in messages:
+                    for message_id, message_data in stream_messages:
+                        last_id = message_id
+                        yield message_id, message_data
+
+            except asyncio.CancelledError:
+                # Let cancellation propagate cleanly so subscriptions can stop
+                raise
+            except Exception as exc:
+                # Log and back off briefly on transient errors
+                print(f"RedisClient.subscribe_stream error: {exc}")
+                await asyncio.sleep(1)
 

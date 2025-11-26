@@ -1,0 +1,19 @@
+{
+  "name": "microservices-arc-gateway",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Hive Gateway v2 composing deals-svc and trading-svc into a federated GraphQL schema on port 4000.",
+  "scripts": {
+    "compose": "mesh-compose -o supergraph.graphql",
+    "start": "hive-gateway supergraph",
+    "dev": "mesh-compose -o supergraph.graphql && hive-gateway supergraph"
+  },
+  "dependencies": {
+    "@graphql-hive/gateway": "^2.1.19",
+    "@graphql-mesh/compose-cli": "^1.5.3",
+    "@graphql-mesh/cache-redis": "^0.105.2",
+    "graphql": "^16.12.0"
+  }
+}
+
+

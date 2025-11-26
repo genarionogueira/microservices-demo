@@ -1,18 +1,26 @@
-# Deals Origination Service
+# Microservices Trading Platform
 
-A minimalist trading platform deals service using Strawberry GraphQL with FastAPI. This service randomly generates deals (potential loans) and provides GraphQL operations for querying, mutating, and subscribing to deal updates.
+A minimalist trading platform with microservices architecture using Strawberry GraphQL with FastAPI and Apollo Federation. The platform consists of multiple services that work together through a federated GraphQL gateway.
+
+## Services
+
+- **Deals Service** - Manages deal origination and lifecycle
+- **Trading Service** - Handles trade execution and fills
+- **Gateway** - GraphQL Mesh gateway that federates all services
 
 ## Features
 
+- **GraphQL Federation** - Services extend each other's types across service boundaries
 - GraphQL API with Strawberry
 - FastAPI as ASGI server
 - Automatic deal origination (randomly generates deals every 5 seconds)
+- Automatic trade generation for new deals
 - Real-time deal updates via GraphQL subscriptions
-- MongoDB for deal persistence
-- Redis for event streaming
+- MongoDB for data persistence
+- Redis for event streaming and caching
 - Poetry for dependency management
 - Docker containerization
-- Unit tests with pytest
+- Comprehensive unit tests with pytest
 
 ## Prerequisites
 
@@ -56,6 +64,21 @@ docker-compose up --build
 docker build -t deals-service .
 docker run -p 8000:8000 deals-service
 ```
+
+### Gateway (GraphQL Mesh)
+
+When you run the stack with Docker Compose, a GraphQL Mesh gateway container is also started to provide a single unified GraphQL endpoint across services.
+
+- Unified GraphQL endpoint (gateway): `http://localhost:4000/graphql`
+- Deals service (direct): `http://localhost:8000/graphql`
+- Trading service (direct): `http://localhost:8001/graphql`
+
+The gateway composes the schemas of:
+
+- `deals-svc` at `http://deals-svc:8000/graphql`
+- `trading-svc` at `http://trading-svc:8000/graphql`
+
+For this prototype, the gateway uses schema introspection via GraphQL Mesh to fetch and merge the schemas from each service at startup.
 
 ## Testing
 
@@ -185,6 +208,72 @@ This subscription will receive real-time updates whenever deals are added, updat
 - `ADD` - New deal created
 - `UPDATE` - Deal updated (future feature)
 - `DELETE` - Deal deleted
+
+You can also request **replay** of past events using the optional `fromId` argument, which follows Redis Stream ID semantics (events with IDs strictly greater than `fromId` will be delivered):
+
+```graphql
+subscription {
+  dealUpdates(fromId: "1700000000000-0") {
+    eventType
+    deal {
+      id
+      amount
+      borrower
+      status
+      interestRate
+      termMonths
+      createdAt
+      updatedAt
+    }
+  }
+}
+```
+
+## Federation: Query Deals with Trades
+
+The platform uses **Apollo Federation** to allow the trading service to extend Deal entities. You can query deals and their associated trades in a single federated query through the gateway:
+
+```graphql
+query {
+  deals {
+    id
+    amount
+    borrower
+    status
+    # Extended field from trading-svc
+    trades {
+      id
+      amount
+      price
+      side
+      status
+      createdAt
+    }
+  }
+}
+```
+
+You can also filter trades by status:
+
+```graphql
+query {
+  deals {
+    id
+    amount
+    borrower
+    # Only get filled trades
+    trades(status: "filled") {
+      id
+      amount
+      price
+      side
+      status
+    }
+  }
+}
+```
+
+For more details on federation features, see [FEDERATION_GUIDE.md](FEDERATION_GUIDE.md).
 
 ## Origination Service
 

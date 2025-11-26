@@ -1,0 +1,21 @@
+sources:
+  - name: deals
+    handler:
+      graphql:
+        endpoint: http://deals-svc:8000/graphql
+        useGETForQueries: false
+
+  - name: trading
+    handler:
+      graphql:
+        endpoint: http://trading-svc:8000/graphql
+        useGETForQueries: false
+
+cache:
+  redis:
+    host: redis
+    port: 6379
+
+serve:
+  port: 4000
+  browser: false

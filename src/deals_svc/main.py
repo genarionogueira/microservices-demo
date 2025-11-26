@@ -19,4 +19,5 @@ app = create_service(
     subscription_resolver=Subscription,
     background_services=[OriginationService],
     title="Deals Origination Service",
+    enable_federation=True,
 )
