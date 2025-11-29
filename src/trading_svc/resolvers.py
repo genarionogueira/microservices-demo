@@ -1,4 +1,50 @@
-"""GraphQL resolvers for the trading service."""
+"""GraphQL resolvers for the trading service.
+
+This module implements the GraphQL API for the trading service, with a focus on
+Apollo Federation patterns. It demonstrates:
+    - Query resolvers for trades
+    - Federation type extension (extending Deal from deals-svc)
+    - Cross-service data composition
+
+GraphQL API:
+    Provides queries for:
+        - trades: Get all trades, optionally filtered by deal_id
+        - Deal.trades: Get trades for a specific deal (federation extension)
+
+Federation Pattern - Type Extension:
+    This service extends the Deal type from deals-svc by adding a trades field.
+    The extended type allows unified queries across services:
+        
+        query {
+            deals {  # From deals-svc
+                id
+                amount
+                borrower
+                trades {  # From trading-svc (this extension)
+                    amount
+                    price
+                    side
+                }
+            }
+        }
+    
+    How It Works:
+        1. Client queries gateway for deals with trades
+        2. Gateway queries deals-svc for deals
+        3. Gateway identifies Deal entities that need trades
+        4. Gateway queries trading-svc Deal.trades resolver for each deal
+        5. Gateway merges results and returns to client
+    
+    This pattern enables:
+        - Service independence (each owns its data)
+        - Rich data composition (unified API)
+        - Separate deployment (services evolve independently)
+
+Design Philosophy:
+    The trading service doesn't know about the deals service directly. It only
+    knows about the deal_id foreign key. The gateway handles the relationship,
+    composing data from both services into a unified graph.
+"""
 
 from typing import List, Optional
 
@@ -6,11 +52,13 @@ import strawberry
 from strawberry.types import Info
 
 try:
-    # Local development, when src is on PYTHONPATH
+    # Local development import path
     from service.context import GraphQLContext
 except ImportError:  # pragma: no cover - runtime fallback for Docker
+    # Docker/runtime environment import path
     from src.service.context import GraphQLContext
 
+# Import Pydantic model for validation
 from .models import Trade as TradeModel
 
 

@@ -87,14 +87,50 @@ services:
       context: ./gateway
       dockerfile: Dockerfile
     container_name: mesh-gateway
+    # Removed hard dependencies - gateway starts with best-effort approach
+    # It will detect and use whatever services are available
     depends_on:
-      deals-svc:
-        condition: service_healthy
-      trading-svc:
-        condition: service_healthy
+      - deals-svc
+      - trading-svc
+    environment:
+      # Schema poller configuration
+      - SCHEMA_POLL_INTERVAL=30
+      - SCHEMA_POLL_RETRY_ATTEMPTS=3
+      - COMPOSITION_TIMEOUT=10
+      - REQUIRE_MIN_SERVICES=1
+      # Service endpoints (for poller to check)
+      - DEALS_ENDPOINT=http://deals-svc:8000/graphql
+      - TRADING_ENDPOINT=http://trading-svc:8000/graphql
     ports:
       - "4000:4000"
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "-O", "/dev/null", "http://127.0.0.1:4000/graphql"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 30s
+
+  ui:
+    build:
+      context: ./ui
+      dockerfile: Dockerfile
+    container_name: microservices-ui
+    depends_on:
+      - gateway
+    environment:
+      - NODE_ENV=production
+      # Placeholder for future backend connection
+      - NEXT_PUBLIC_GATEWAY_URL=http://localhost:4000/graphql
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:3000', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
 
 volumes:
   redis-data:

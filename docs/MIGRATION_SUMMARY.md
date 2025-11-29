@@ -156,3 +156,4 @@ None at this time. Federation is expected to work properly with Hive Gateway v2.
 
 All changes are on branch: `feature/migrate-hive-gateway-v2`
 
+

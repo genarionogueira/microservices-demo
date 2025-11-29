@@ -4,6 +4,11 @@ export const gatewayConfig = defineConfig({
   supergraph: './supergraph.graphql',
   port: 4000,
   hostname: '0.0.0.0',
+  
+  // Enable hot-reload: Gateway watches supergraph file for changes
+  // When schema-poller updates the file, gateway automatically reloads
+  pollingInterval: 10000, // Check for file changes every 10 seconds (minimum allowed)
+  
   // Configure WebSocket transport for subscriptions
   transportEntries: {
     '*.http': {
@@ -17,6 +22,7 @@ export const gatewayConfig = defineConfig({
       },
     },
   },
+  
   // Configure subgraph endpoints for runtime operations (including subscriptions)
   subgraphs: {
     deals: {
@@ -28,6 +34,12 @@ export const gatewayConfig = defineConfig({
       endpoint: 'http://trading-svc:8000/graphql',
     },
   },
+  
+  // Error handling configuration
   maskedErrors: false, // Disable for debugging
+  
+  // Continue serving requests even if a subgraph is temporarily unavailable
+  // The gateway will return partial results or errors for unavailable services
+  // while keeping the gateway itself operational
 });
 

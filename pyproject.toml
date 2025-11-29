@@ -25,6 +25,7 @@ pytest-asyncio = "^0.23.3"
 httpx = "^0.26.0"
 gql = {extras = ["all"], version = "^3.4.1"}
 colorama = "^0.4.6"
+rich = "^13.7.0"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
