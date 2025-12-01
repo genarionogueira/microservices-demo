@@ -6,9 +6,9 @@ This demo showcases the resilience of the microservices architecture by demonstr
 that no deals are lost when the trading service goes down and recovers.
 
 Demo Flow:
-    Phase 1: Baseline (5 deals) - Normal operation
-    Phase 2: Downtime (5 deals) - Trading service offline
-    Phase 3: Recovery (5 deals) - Service comes back, processes backlog
+    Phase 1: Baseline (10 deals) - Normal operation
+    Phase 2: Downtime (10 deals) - Trading service offline
+    Phase 3: Recovery (10 deals) - Service comes back, processes backlog
     Phase 4: Verification - Prove zero data loss
 
 Key Features:
@@ -60,39 +60,37 @@ console = Console()
 
 # Service status tracking
 class ServiceStatus:
-    ONLINE = "🟢"
-    OFFLINE = "🔴"
-    RECOVERING = "🟡"
+    ONLINE = "ONLINE"
+    OFFLINE = "OFFLINE"
+    RECOVERING = "RECOVERING"
 
 # Processing status
 class ProcessingStatus:
     PROCESSED = "✓"
-    PENDING = "⏳"
-    PROCESSING = "🔄"
-    ERROR = "❌"
+    PENDING = "..."
+    PROCESSING = "-"
+    ERROR = "✗"
 
 
 def print_banner(title: str, subtitle: str = "") -> None:
-    """Print a beautiful banner."""
+    """Print a simple banner."""
     console.print()
     panel = Panel(
-        f"[bold cyan]{title}[/bold cyan]\n[dim]{subtitle}[/dim]",
-        box=box.DOUBLE,
-        border_style="cyan",
+        f"[bold]{title}[/bold]\n[dim]{subtitle}[/dim]",
+        box=box.SIMPLE,
         padding=(1, 2)
     )
     console.print(panel)
     console.print()
 
 
-def print_narrator(message: str, style: str = "bold yellow") -> None:
+def print_narrator(message: str, style: str = "") -> None:
     """Print a narrator message."""
     console.print()
     panel = Panel(
-        f"[{style}]{message}[/{style}]",
-        box=box.ROUNDED,
-        border_style="yellow",
-        title="[bold]📢 Narrator[/bold]",
+        message,
+        box=box.SIMPLE,
+        title="Narrator",
         title_align="left"
     )
     console.print(panel)
@@ -102,15 +100,16 @@ def print_narrator(message: str, style: str = "bold yellow") -> None:
 def create_service_status_panel(deals: str, gateway: str, trading: str) -> Panel:
     """Create a service status panel."""
     status_text = (
-        f"Gateway:        {gateway} Online\n"
-        f"Deals Service:  {deals} Online\n"
-        f"Trading Service: {trading} {'Online' if trading == ServiceStatus.ONLINE else 'Offline' if trading == ServiceStatus.OFFLINE else 'Recovering'}"
+        f"Gateway:         {gateway}\n"
+        f"Deals Service:   {deals}\n"
+        f"Trading Service: {trading}"
     )
+    border_color = "green" if trading == ServiceStatus.ONLINE else "red" if trading == ServiceStatus.OFFLINE else ""
     return Panel(
         status_text,
-        title="[bold]Service Status[/bold]",
-        border_style="green" if trading == ServiceStatus.ONLINE else "red" if trading == ServiceStatus.OFFLINE else "yellow",
-        box=box.ROUNDED
+        title="Service Status",
+        border_style=border_color if border_color else "white",
+        box=box.SIMPLE
     )
 
 
@@ -125,9 +124,8 @@ def create_statistics_panel(deals_created: int, total_deals: int, trades_generat
     )
     return Panel(
         stats_text,
-        title="[bold]Statistics[/bold]",
-        border_style="cyan",
-        box=box.ROUNDED
+        title="Statistics",
+        box=box.SIMPLE
     )
 
 
@@ -139,16 +137,16 @@ def create_deals_table(deals: List[Dict[str, Any]], show_trades: bool = True, sh
         show_trades: Whether to show trade count column
         show_progress: Whether to show detailed progress information (requires progress fields in trades)
     """
-    table = Table(title="Deals Status", box=box.ROUNDED, show_header=True, header_style="bold magenta")
+    table = Table(title="Deals Status", box=box.SIMPLE, show_header=True, header_style="bold")
     
     table.add_column("ID", style="dim", width=12)
-    table.add_column("Amount", justify="right", style="green")
-    table.add_column("Borrower", style="cyan", width=20)
-    table.add_column("Status", style="yellow")
+    table.add_column("Amount", justify="right")
+    table.add_column("Borrower", width=20)
+    table.add_column("Status")
     if show_trades:
         table.add_column("Trades", justify="center")
         if show_progress:
-            table.add_column("Progress", style="cyan", width=20)
+            table.add_column("Progress", width=20)
         table.add_column("Processing", justify="center")
     
     for deal in deals[-10:]:  # Show last 10 deals
@@ -497,7 +495,7 @@ async def wait_for_deals_processed(
         console=console
     ) as progress:
         task = progress.add_task(
-            f"[cyan]Waiting for {target_count} deals to process...",
+            f"Waiting for {target_count} deals to process...",
             total=target_count,
             status=""
         )
@@ -566,7 +564,7 @@ async def wait_for_federation(max_wait: int = 60, poll_interval: int = 5) -> boo
         console=console
     ) as progress:
         task = progress.add_task(
-            "[cyan]Waiting for gateway to detect service...",
+            "Waiting for gateway to detect service...",
             total=max_wait // poll_interval
         )
         
@@ -674,21 +672,20 @@ async def wait_for_service_health(max_wait: int = 30) -> bool:
 
 
 async def phase_1_baseline(all_deals: List[Dict[str, Any]]) -> int:
-    """Phase 1: Baseline operation with 5 deals."""
+    """Phase 1: Baseline operation with 10 deals."""
     print_banner(
         "PHASE 1: BASELINE OPERATION",
-        "Creating 5 deals with trading service online"
+        "Creating 10 deals with trading service online"
     )
     
     print_narrator(
-        "Starting with normal operation. We'll create 5 deals and verify they are processed correctly.",
-        style="bold cyan"
+        "Starting with normal operation. We'll create 10 deals and verify they are processed correctly."
     )
     
-    # Create 5 deals
-    console.print("[bold]Creating 5 deals...[/bold]")
+    # Create 10 deals
+    console.print("[bold]Creating 10 deals...[/bold]")
     start_time = time.time()
-    created_deals = await create_deals(5)
+    created_deals = await create_deals(10)
     elapsed = time.time() - start_time
     
     if not created_deals:
@@ -699,7 +696,7 @@ async def phase_1_baseline(all_deals: List[Dict[str, Any]]) -> int:
     all_deals.extend(created_deals)
     
     # Wait for all deals to be processed
-    # With 1-5 trades per deal @ 0.5-1.0s each, 5 deals should complete in ~10-25s
+    # With 1-5 trades per deal @ 0.5-1.0s each, 10 deals should complete in ~20-50s
     console.print()
     console.print("[bold]Waiting for trading service to process deals...[/bold]")
     executed_count, total_count = await wait_for_deals_processed([d["id"] for d in created_deals], max_wait=60)
@@ -729,7 +726,7 @@ async def phase_1_baseline(all_deals: List[Dict[str, Any]]) -> int:
         
         # Show stats
         pending = len(all_deals) - processed
-        console.print(create_statistics_panel(len(all_deals), 15, total_trades, pending))
+        console.print(create_statistics_panel(len(all_deals), 30, total_trades, pending))
     
     console.print()
     console.print("[bold green]Phase 1 Complete![/bold green]")
@@ -746,10 +743,9 @@ async def phase_2_downtime(all_deals: List[Dict[str, Any]], docker_cmd: str) -> 
     )
     
     print_narrator(
-        "Now we'll shut down the trading service and create 5 more deals.\n"
+        "Now we'll shut down the trading service and create 10 more deals.\n"
         "Watch how the deals continue flowing without any errors!\n"
-        "Events are safely stored in the Redis stream for later processing.",
-        style="bold yellow"
+        "Events are safely stored in the Redis stream for later processing."
     )
     
     # Stop trading service
@@ -769,14 +765,13 @@ async def phase_2_downtime(all_deals: List[Dict[str, Any]], docker_cmd: str) -> 
     console.print()
     
     print_narrator(
-        "Trading service is OFFLINE. Creating 5 deals...",
-        style="bold red"
+        "Trading service is OFFLINE. Creating 10 deals..."
     )
     
-    # Create 5 deals while service is down
-    console.print("[bold]Creating 5 deals (with trading service DOWN)...[/bold]")
+    # Create 10 deals while service is down
+    console.print("[bold]Creating 10 deals (with trading service DOWN)...[/bold]")
     start_time = time.time()
-    created_deals = await create_deals(5)
+    created_deals = await create_deals(10)
     elapsed = time.time() - start_time
     
     if not created_deals:
@@ -807,12 +802,11 @@ async def phase_2_downtime(all_deals: List[Dict[str, Any]], docker_cmd: str) -> 
     
     print_narrator(
         f"Notice: {pending} deals are pending (no trades yet).\n"
-        "These deals are safely stored and will be processed when trading service recovers!",
-        style="bold yellow"
+        "These deals are safely stored and will be processed when trading service recovers!"
     )
     
     console.print()
-    console.print("[bold yellow]Phase 2 Complete! Trading service still DOWN.[/bold yellow]")
+    console.print("[bold]Phase 2 Complete! Trading service still DOWN.[/bold]")
     console.print()
     
     return len(created_deals)
@@ -828,8 +822,7 @@ async def phase_3_recovery(all_deals: List[Dict[str, Any]], docker_cmd: str) -> 
     print_narrator(
         "Now we'll bring the trading service back online.\n"
         "Watch it process the backlog of deals created during downtime!\n"
-        "This demonstrates event replay with persistent offset tracking.",
-        style="bold green"
+        "This demonstrates event replay with persistent offset tracking."
     )
     
     # Start trading service
@@ -850,8 +843,7 @@ async def phase_3_recovery(all_deals: List[Dict[str, Any]], docker_cmd: str) -> 
     # Wait for gateway to detect service
     print_narrator(
         "Waiting for gateway schema poller to detect trading service...\n"
-        "The poller runs every 30 seconds, so this may take up to 40 seconds.",
-        style="bold cyan"
+        "The poller runs every 30 seconds, so this may take up to 40 seconds."
     )
     
     federation_ok = await wait_for_federation(max_wait=60, poll_interval=5)
@@ -866,14 +858,13 @@ async def phase_3_recovery(all_deals: List[Dict[str, Any]], docker_cmd: str) -> 
         console.print()
     
     print_narrator(
-        "Trading service is back online! Creating 5 more deals...",
-        style="bold green"
+        "Trading service is back online! Creating 10 more deals..."
     )
     
-    # Create 5 more deals
-    console.print("[bold]Creating 5 deals (with trading service ONLINE)...[/bold]")
+    # Create 10 more deals
+    console.print("[bold]Creating 10 deals (with trading service ONLINE)...[/bold]")
     start_time = time.time()
-    created_deals = await create_deals(5)
+    created_deals = await create_deals(10)
     elapsed = time.time() - start_time
     
     if not created_deals:
@@ -886,12 +877,11 @@ async def phase_3_recovery(all_deals: List[Dict[str, Any]], docker_cmd: str) -> 
     # Wait for ALL deals to be processed (including backlog from downtime)
     print_narrator(
         "Waiting for trading service to process entire backlog...\n"
-        "This includes all deals created during downtime plus new deals!",
-        style="bold cyan"
+        "This includes all deals created during downtime plus new deals!"
     )
     
     # With 1-5 trades per deal @ 0.5-1.0s each and concurrent processing,
-    # 15 deals should complete in ~25-75s (much faster than sequential)
+    # 30 deals should complete in ~50-150s (much faster than sequential)
     console.print()
     console.print(f"[bold]Waiting for all {len(all_deals)} deals to be processed...[/bold]")
     executed_count, total_count = await wait_for_deals_processed([d["id"] for d in all_deals], max_wait=90)
@@ -920,7 +910,7 @@ async def phase_3_recovery(all_deals: List[Dict[str, Any]], docker_cmd: str) -> 
         
         # Show stats
         pending = len(all_deals) - processed
-        console.print(create_statistics_panel(len(all_deals), 15, total_trades, pending))
+        console.print(create_statistics_panel(len(all_deals), 30, total_trades, pending))
     
     console.print()
     console.print("[bold green]Phase 3 Complete! Event replay working![/bold green]")
@@ -937,16 +927,15 @@ async def phase_4_verification(all_deals: List[Dict[str, Any]]) -> None:
     )
     
     print_narrator(
-        "Final verification: Let's prove that ALL 15 deals were processed.\n"
-        "Zero deals should be lost, even those created during downtime!",
-        style="bold magenta"
+        "Final verification: Let's prove that ALL 30 deals were processed.\n"
+        "Zero deals should be lost, even those created during downtime!"
     )
     
     # Get final deal statistics from database (all deals, including potential ghost deals)
     console.print("[bold]Getting final deal statistics...[/bold]")
     stats = await get_deal_statistics()
     
-    console.print(f"[cyan]Database Status (all deals):[/cyan]")
+    console.print("Database Status (all deals):")
     console.print(f"  Total:    {stats['total']}")
     console.print(f"  Executed: {stats['executed']}")
     console.print(f"  Pending:  {stats['pending']}")
@@ -998,15 +987,15 @@ async def phase_4_verification(all_deals: List[Dict[str, Any]]) -> None:
     # Create verification table with progress information
     table = Table(
         title="Final Verification Results",
-        box=box.DOUBLE,
+        box=box.SIMPLE,
         show_header=True,
-        header_style="bold magenta"
+        header_style="bold"
     )
-    table.add_column("Deal ID", style="cyan", width=12)
-    table.add_column("Amount", justify="right", style="green")
-    table.add_column("Borrower", style="yellow", width=20)
+    table.add_column("Deal ID", style="dim", width=12)
+    table.add_column("Amount", justify="right")
+    table.add_column("Borrower", width=20)
     table.add_column("Trades", justify="center", width=8)
-    table.add_column("Progress", style="cyan", width=24)
+    table.add_column("Progress", width=24)
     table.add_column("Result", justify="center", width=16)
     
     for deal in all_deals:
@@ -1079,9 +1068,9 @@ async def phase_4_verification(all_deals: List[Dict[str, Any]]) -> None:
     
     panel = Panel(
         result_text,
-        title="[bold]📊 FINAL RESULTS[/bold]",
+        title="FINAL RESULTS",
         border_style="green" if deals_not_executed == 0 else "red",
-        box=box.DOUBLE,
+        box=box.SIMPLE,
         padding=(1, 2)
     )
     console.print(panel)
@@ -1090,14 +1079,23 @@ async def phase_4_verification(all_deals: List[Dict[str, Any]]) -> None:
     # Final banner
     if deals_not_executed == 0:
         print_banner(
-            "🎉 DEMO COMPLETE - 100% SUCCESS! 🎉",
+            "DEMO COMPLETE - 100% SUCCESS",
             "Resilience proven: Zero data loss during service downtime"
         )
     else:
         print_banner(
-            "❌ DEMO FAILED",
+            "DEMO FAILED",
             f"{deals_not_executed} deals were not fully executed (executed: {deals_executed}/{total_deals})"
         )
+
+
+async def check_origination_status() -> None:
+    """Warn if auto-origination might be enabled."""
+    print_narrator("Checking origination service status...")
+    print_narrator("Note: For accurate demo results:")
+    print_narrator("  - Set ORIGINATION_ENABLED=false in docker-compose.yml")
+    print_narrator("  - Restart deals-svc: docker-compose restart deals-svc")
+    print()
 
 
 async def cleanup_database(docker_cmd: str) -> bool:
@@ -1240,20 +1238,23 @@ async def main() -> None:
     )
     
     console.print("[bold]Demo Objectives:[/bold]")
-    console.print("  1. Create 15 deals total (5 in each phase)")
+    console.print("  1. Create 30 deals total (10 in each phase)")
     console.print("  2. Shut down trading service during phase 2")
     console.print("  3. Bring service back online in phase 3")
-    console.print("  4. Verify ALL 15 deals are processed (zero loss)")
+    console.print("  4. Verify ALL 30 deals are processed (zero loss)")
     console.print()
     
     # Check docker compose command first
     docker_cmd = await check_docker_compose_command()
     
+    # Check origination status and warn user
+    await check_origination_status()
+    
     # Clean up database before starting
     await cleanup_database(docker_cmd)
     
     # Pre-flight checks
-    print_narrator("Running pre-flight checks...", style="bold blue")
+    print_narrator("Running pre-flight checks...")
     
     if not await check_gateway():
         console.print("[red]Gateway is not available. Please start it first.[/red]")

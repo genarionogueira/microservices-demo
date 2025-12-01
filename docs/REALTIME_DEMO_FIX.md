@@ -45,6 +45,24 @@ The realtime demo script has been **reverted to a stable Rich-based implementati
 4. Works naturally with async/await
 5. Easier to maintain and debug
 
+## Important Configuration
+
+### Disable Auto-Origination
+
+The deals service includes an OriginationService that automatically generates deals every 5 seconds. This must be disabled for demos:
+
+1. Edit `docker-compose.yml`, line 45:
+   ```yaml
+   - ORIGINATION_ENABLED=false
+   ```
+
+2. Restart the service:
+   ```bash
+   docker-compose restart deals-svc
+   ```
+
+**Why?** A 5-minute demo would generate 60+ extra deals beyond the intended 15, making verification impossible.
+
 ## Running the Demo
 
 ```bash
@@ -53,6 +71,7 @@ poetry run python scripts/realtime_demo.py
 ```
 
 ### Requirements
+- ORIGINATION_ENABLED=false in docker-compose.yml (see above)
 - All services running (gateway, deals-svc, trading-svc)
 - MongoDB and Redis available
 - Docker compose installed
