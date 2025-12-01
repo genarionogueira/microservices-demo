@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { Node, Edge } from '@xyflow/react'
+import { Deal, Trade } from '@/types/flow'
 
 interface ServiceActivity {
   lastUpdate: number  // timestamp
@@ -11,6 +12,12 @@ interface FlowState {
   nodes: Node[]
   edges: Edge[]
   
+  // Deals data
+  deals: Deal[]
+  
+  // Trades data
+  trades: Trade[]
+  
   // Service activity tracking
   serviceActivity: Map<string, ServiceActivity>
   
@@ -21,6 +28,10 @@ interface FlowState {
   // Actions
   setNodes: (nodes: Node[]) => void
   setEdges: (edges: Edge[]) => void
+  addDeal: (deal: Deal) => void
+  addTrade: (trade: Trade) => void
+  getDealsForService: (serviceName: string) => Deal[]
+  getTradesForDeal: (dealId: string) => Trade[]
   updateServiceActivity: (serviceName: string) => void
   updateNodeStatuses: () => void
   setConnectionStatus: (status: FlowState['connectionStatus'], error?: string) => void
@@ -32,13 +43,13 @@ export const useFlowStore = create<FlowState>((set, get) => ({
     {
       id: 'deals',
       type: 'service',
-      position: { x: 100, y: 200 },
+      position: { x: 50, y: 100 },
       data: { name: 'deals_svc', status: 'running' },
     },
     {
       id: 'trading',
       type: 'service',
-      position: { x: 500, y: 200 },
+      position: { x: 600, y: 100 },
       data: { name: 'trading_svc', status: 'running' },
     },
   ],
@@ -48,11 +59,15 @@ export const useFlowStore = create<FlowState>((set, get) => ({
       id: 'deals-trading',
       source: 'deals',
       target: 'trading',
-      type: 'animated',
-      animated: true,
-      data: { animationSpeed: 2, animationColor: '#10b981' },
+      type: 'smoothstep',
     },
   ],
+  
+  // Initial empty deals array
+  deals: [],
+  
+  // Initial empty trades array
+  trades: [],
   
   serviceActivity: new Map([
     ['deals_svc', { lastUpdate: Date.now(), dealCount: 0 }],
@@ -64,6 +79,40 @@ export const useFlowStore = create<FlowState>((set, get) => ({
   
   setNodes: (nodes) => set({ nodes }),
   setEdges: (edges) => set({ edges }),
+  
+  addDeal: (deal) => {
+    const { deals } = get()
+    // Check for duplicate by ID
+    const existingIndex = deals.findIndex(d => d.id === deal.id)
+    if (existingIndex >= 0) {
+      // Update existing deal (e.g., status change from pending to funded)
+      const newDeals = [...deals]
+      newDeals[existingIndex] = deal
+      set({ deals: newDeals })
+    } else {
+      // Add new deal
+      set({ deals: [...deals, deal] })
+    }
+  },
+  
+  addTrade: (trade) => {
+    const { trades } = get()
+    // Check for duplicate by ID (handle race conditions)
+    if (trades.some(t => t.id === trade.id)) {
+      return // Already exists, skip
+    }
+    set({ trades: [...trades, trade] })
+  },
+  
+  getDealsForService: (serviceName) => {
+    // Both services see all deals
+    return get().deals
+  },
+  
+  getTradesForDeal: (dealId) => {
+    // Filter trades by deal_id
+    return get().trades.filter(t => t.deal_id === dealId)
+  },
   
   updateServiceActivity: (serviceName) => {
     const activity = get().serviceActivity

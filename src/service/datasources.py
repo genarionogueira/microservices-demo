@@ -398,7 +398,6 @@ class MongoDBClient:
             Returns False if the document exists but the update doesn't change
             anything (e.g., setting status to its current value).
         """
-        from bson import UpdateOne
         collection = await cls.get_collection(collection_name)
         # Use $set to update only specified fields
         result = await collection.update_one(filter_dict, {"$set": update_dict})

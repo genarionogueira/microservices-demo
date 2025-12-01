@@ -25,6 +25,7 @@ Design Pattern: Event-Driven Architecture
         - Easy addition of new event consumers
 """
 
+from typing import Optional
 from pydantic import BaseModel
 
 
@@ -80,6 +81,11 @@ class Trade(BaseModel):
     status: str
     created_at: str
     updated_at: str
+    # Progress tracking fields (optional - only present in subscription events, not persisted)
+    amount_traded_so_far: Optional[float] = None  # Cumulative amount up to this trade
+    total_deal_amount: Optional[float] = None     # Full deal amount for context
+    trade_index: Optional[int] = None             # Position: 1, 2, 3, etc.
+    total_trades_count: Optional[int] = None      # Total number of trades for this deal
 
 
 class TradeEvent(BaseModel):

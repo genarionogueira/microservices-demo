@@ -326,3 +326,5 @@ Now that the test is in place:
 
 The test provides confidence that the new manual deal creation feature works correctly and integrates seamlessly with the existing event-driven architecture!
 
+
+

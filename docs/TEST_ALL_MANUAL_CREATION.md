@@ -242,3 +242,5 @@ Potential improvements:
 
 This test provides comprehensive validation of the new manual deal creation feature, ensuring it integrates seamlessly with the existing event-driven architecture. It's now part of the standard test suite and runs automatically with `poetry run python scripts/test_all.py`.
 
+
+

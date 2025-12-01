@@ -5,11 +5,15 @@ Apollo Federation patterns. It demonstrates:
     - Query resolvers for trades
     - Federation type extension (extending Deal from deals-svc)
     - Cross-service data composition
+    - Subscriptions for real-time trade updates
 
 GraphQL API:
     Provides queries for:
         - trades: Get all trades, optionally filtered by deal_id
         - Deal.trades: Get trades for a specific deal (federation extension)
+    
+    Provides subscriptions for:
+        - trade_updates: Real-time notifications of trade events
 
 Federation Pattern - Type Extension:
     This service extends the Deal type from deals-svc by adding a trades field.
@@ -46,7 +50,8 @@ Design Philosophy:
     composing data from both services into a unified graph.
 """
 
-from typing import List, Optional
+import json
+from typing import AsyncGenerator, List, Optional
 
 import strawberry
 from strawberry.types import Info
@@ -74,6 +79,11 @@ class Trade:
     status: str
     created_at: str
     updated_at: str
+    # Progress tracking (optional - only present in subscription events)
+    amount_traded_so_far: Optional[float] = None
+    total_deal_amount: Optional[float] = None
+    trade_index: Optional[int] = None
+    total_trades_count: Optional[int] = None
 
 
 @strawberry.federation.type(keys=["id"], extend=True)
@@ -116,6 +126,11 @@ class Deal:
                         "status": trade_data.get("status", ""),
                         "created_at": trade_data.get("created_at", ""),
                         "updated_at": trade_data.get("updated_at", ""),
+                        # Progress fields (not in DB, only in events)
+                        "amount_traded_so_far": trade_data.get("amount_traded_so_far"),
+                        "total_deal_amount": trade_data.get("total_deal_amount"),
+                        "trade_index": trade_data.get("trade_index"),
+                        "total_trades_count": trade_data.get("total_trades_count"),
                     }
                     trade_model = TradeModel.model_validate(trade_dict)
                     results.append(Trade(**trade_model.model_dump()))
@@ -130,6 +145,21 @@ class Deal:
             traceback.print_exc()
             # Return empty list instead of None to prevent null errors
             return []
+
+
+@strawberry.type
+class TradeEvent:
+    """GraphQL type for trade events in subscriptions.
+    
+    Represents a single event in the trade lifecycle, used by the trade_updates
+    subscription to notify clients of changes.
+    
+    Fields:
+        event_type: Type of change ("ADD", "UPDATE", "DELETE")
+        trade: The trade that changed (complete Trade object)
+    """
+    event_type: str
+    trade: Trade
 
 
 @strawberry.type
@@ -158,10 +188,138 @@ class Query:
                 "status": trade_data.get("status", ""),
                 "created_at": trade_data.get("created_at", ""),
                 "updated_at": trade_data.get("updated_at", ""),
+                # Progress fields (not in DB, only in events)
+                "amount_traded_so_far": trade_data.get("amount_traded_so_far"),
+                "total_deal_amount": trade_data.get("total_deal_amount"),
+                "trade_index": trade_data.get("trade_index"),
+                "total_trades_count": trade_data.get("total_trades_count"),
             }
             trade_model = TradeModel.model_validate(trade_dict)
             results.append(Trade(**trade_model.model_dump()))
 
         return results
+
+
+@strawberry.type
+class Subscription:
+    """GraphQL Subscription root type for trading service.
+    
+    Subscriptions enable real-time updates to clients over WebSocket connections.
+    Clients can subscribe to trade events and receive updates as they happen.
+    """
+    
+    @strawberry.subscription
+    async def trade_updates(
+        self,
+        info: Info[GraphQLContext, None],
+        from_id: Optional[str] = None,
+    ) -> AsyncGenerator[TradeEvent, None]:
+        """Subscribe to real-time trade lifecycle events.
+        
+        This subscription streams trade changes (add/update/delete) to clients in
+        real-time. Events come from the "trades:stream" Redis Stream, which is
+        populated by the trading engine.
+        
+        Replay Capability:
+            The from_id parameter enables event replay. Clients can:
+                - Start with "$" to receive only new events (default)
+                - Start with "0" to replay entire history
+                - Start with a specific ID to resume from that point
+            
+            This is useful for:
+                - Recovering from disconnections (resume where you left off)
+                - Catching up on missed events
+                - Debugging (replay historical events)
+        
+        Args:
+            info: GraphQL execution info providing context
+            from_id: Redis Stream ID to start after (optional)
+                    - None or "$": Only new events (default)
+                    - "0": Replay all events from beginning
+                    - "1234567890-0": Start after this specific message
+        
+        Yields:
+            TradeEvent objects with event_type and trade data
+        
+        Example Subscription:
+            subscription {
+                tradeUpdates {
+                    eventType
+                    trade {
+                        id
+                        dealId
+                        amount
+                        price
+                        side
+                        status
+                    }
+                }
+            }
+        
+        Example with Replay:
+            subscription {
+                tradeUpdates(fromId: "0") {  # Replay all events
+                    eventType
+                    trade { id dealId }
+                }
+            }
+        """
+        context = info.context
+        redis_client = context["redis"]
+        stream_name = "trades:stream"
+
+        # Determine starting point in the stream
+        # "$" means "only new messages from now on"
+        start_id = from_id or "$"
+
+        # Subscribe to Redis Stream as an async generator
+        # This yields (message_id, message_data) tuples as events arrive
+        async for _message_id, message_data in redis_client.subscribe_stream(
+            stream_name=stream_name,
+            start_id=start_id,
+            block_ms=1000,  # Block up to 1 second waiting for new messages
+            count=10,  # Read up to 10 messages per batch
+        ):
+            # Extract event type and trade data from Redis message
+            event_type = message_data.get("event_type", "")
+            trade_json = message_data.get("trade", "{}")
+
+            try:
+                # Parse JSON-encoded trade data
+                trade_data = json.loads(trade_json)
+                
+                # Map to Pydantic model structure
+                trade_dict = {
+                    "id": trade_data.get("_id", ""),
+                    "deal_id": trade_data.get("deal_id", ""),
+                    "amount": trade_data.get("amount", 0.0),
+                    "price": trade_data.get("price", 0.0),
+                    "side": trade_data.get("side", ""),
+                    "status": trade_data.get("status", ""),
+                    "created_at": trade_data.get("created_at", ""),
+                    "updated_at": trade_data.get("updated_at", ""),
+                    # Progress fields (injected by engine when publishing events)
+                    "amount_traded_so_far": trade_data.get("amount_traded_so_far"),
+                    "total_deal_amount": trade_data.get("total_deal_amount"),
+                    "trade_index": trade_data.get("trade_index"),
+                    "total_trades_count": trade_data.get("total_trades_count"),
+                }
+                
+                # Validate with Pydantic
+                trade_model = TradeModel.model_validate(trade_dict)
+                
+                # Convert to GraphQL type
+                trade = Trade(**trade_model.model_dump())
+
+                # Yield event to client (sent over WebSocket)
+                yield TradeEvent(
+                    event_type=event_type,
+                    trade=trade,
+                )
+                
+            except json.JSONDecodeError as exc:
+                # Malformed event - log and skip (don't crash subscription)
+                print(f"Error parsing trade JSON: {exc}")
+                continue
 
 

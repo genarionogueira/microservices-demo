@@ -42,6 +42,7 @@ services:
       - REDIS_URL=redis://redis:6379/0
       - MONGODB_URL=mongodb://mongodb:27017
       - MONGODB_DATABASE=microservice_db
+      - ORIGINATION_ENABLED=false  # Disabled to prevent background generation during demos
     depends_on:
       redis:
         condition: service_healthy
@@ -94,7 +95,8 @@ services:
       - trading-svc
     environment:
       # Schema poller configuration
-      - SCHEMA_POLL_INTERVAL=30
+      # Reduced from 30s to 5s for faster federation recovery in demos
+      - SCHEMA_POLL_INTERVAL=5
       - SCHEMA_POLL_RETRY_ATTEMPTS=3
       - COMPOSITION_TIMEOUT=10
       - REQUIRE_MIN_SERVICES=1
@@ -120,8 +122,11 @@ services:
       - gateway
     environment:
       - NODE_ENV=production
-      # Placeholder for future backend connection
-      - NEXT_PUBLIC_GATEWAY_URL=http://localhost:4000/graphql
+      # Note: UI uses dynamic URL detection based on window.location.hostname
+      # The gateway URL is automatically constructed as: 
+      #   HTTP: http://<browser-hostname>:4000/graphql
+      #   WS: ws://<browser-hostname>:4000/graphql
+      # This allows the same Docker image to work in any environment without rebuilding
     ports:
       - "3000:3000"
     restart: unless-stopped

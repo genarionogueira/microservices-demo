@@ -363,7 +363,7 @@ class Mutation:
             deal_data = {
                 "amount": amount,
                 "borrower": borrower,
-                "status": "pending",  # All new deals start as pending
+                "status": "",  # No status until trading service captures it
                 "interest_rate": interest_rate,
                 "term_months": term_months,
                 "created_at": now,
@@ -391,7 +391,7 @@ class Mutation:
                     "id": deal_id,
                     "amount": amount,
                     "borrower": borrower,
-                    "status": "pending",
+                    "status": "",  # No status until trading service captures it
                     "interest_rate": interest_rate,
                     "term_months": term_months,
                     "created_at": now,

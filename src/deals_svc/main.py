@@ -8,7 +8,7 @@ This module bootstraps the deals service by assembling all its components:
 
 Service Responsibilities:
     - Manage deal lifecycle (create, read, update, delete)
-    - Automatically originate new deals every few seconds
+    - Automatically originate new deals every few seconds (can be disabled)
     - Publish deal events to Redis stream for other services
     - Provide GraphQL API for deal operations
     - Support federation (trading service extends Deal with trades field)
@@ -20,12 +20,17 @@ Architecture:
         - Events: Published to Redis Streams for cross-service communication
         - Subscriptions: Real-time notifications to GraphQL clients
 
+Environment Variables:
+    ORIGINATION_ENABLED: Set to "false" to disable auto-generation (default: "true")
+
 Running the Service:
     uvicorn src.deals_svc.main:app --host 0.0.0.0 --port 8000
 
 Docker Compose:
     Service runs as "deals-svc" container, configured in docker-compose.yml
 """
+
+import os
 
 try:
     # Local development import path (when src is on PYTHONPATH)
@@ -37,6 +42,12 @@ except ImportError:  # pragma: no cover - runtime fallback for Docker
 from .models import Deal, DealEvent
 from .resolvers import Query, Mutation, Subscription
 from .origination import OriginationService
+
+# Check if auto-origination should be enabled
+ORIGINATION_ENABLED = os.getenv("ORIGINATION_ENABLED", "true").lower() == "true"
+
+# Conditionally include OriginationService
+background_services = [OriginationService] if ORIGINATION_ENABLED else []
 
 # Create the FastAPI application using the service factory
 app = create_service(
@@ -52,7 +63,7 @@ app = create_service(
     subscription_resolver=Subscription,  # subscription { dealUpdates { ... } }
     
     # Background services (started during app lifespan)
-    background_services=[OriginationService],  # Automatically generates deals
+    background_services=background_services,  # Conditionally includes OriginationService
     
     # Service metadata
     title="Deals Origination Service",

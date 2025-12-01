@@ -7,6 +7,7 @@ from .factory import (
     register_strawberry_types,
 )
 from .context import GraphQLContext
+from .event_consumer import EventConsumer
 
 __all__ = [
     "create_service",
@@ -14,6 +15,7 @@ __all__ = [
     "get_strawberry_type",
     "get_strawberry_types",
     "register_strawberry_types",
+    "EventConsumer",
 ]
 
 

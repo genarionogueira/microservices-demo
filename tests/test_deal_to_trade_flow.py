@@ -1,11 +1,11 @@
-"""End-to-end integration tests for deal-to-trade flow.
+"""End-to-end integration tests for sequential deal-to-trade flow.
 
-This module tests the complete pipeline from deal creation to trade execution:
+This module tests the complete pipeline from deal creation to incremental trade execution:
     1. Create deals via GraphQL mutation (createDeals)
     2. Verify deals are persisted in MongoDB
-    3. Wait for trading service to process deal events
-    4. Verify trades are generated for each deal
-    5. Validate data consistency (trade amounts sum to deal amounts)
+    3. Wait for trading service to process deal events sequentially
+    4. Verify trades are generated incrementally for each deal
+    5. Validate data consistency (trade amounts sum exactly to deal amounts)
 
 Test Architecture:
     These tests exercise the entire system including:
@@ -45,29 +45,37 @@ TIMEOUT = 60.0  # Generous timeout for long-running mutations
 
 @pytest.mark.asyncio
 async def test_manual_deal_creation_triggers_trades():
-    """Test that manually created deals trigger trade generation.
+    """Test that manually created deals trigger sequential trade generation.
     
-    This is the primary end-to-end test validating the complete deal-to-trade flow.
+    This is the primary end-to-end test validating the complete deal-to-trade flow
+    with the new sequential, incremental trading system.
     
     Test Flow:
         1. Create 5 deals via createDeals mutation (takes ~5 seconds)
         2. Verify all 5 deals exist in the deals query
-        3. Wait for trading service to process events (~2 seconds)
+        3. Wait for trading service to process events sequentially (~15 seconds)
         4. Query federated deals with trades field
         5. Assert each deal has associated trades
         6. Verify trade amounts sum to deal amounts (within rounding)
     
     Success Criteria:
         - All 5 deals are created successfully
-        - Each deal has status "pending"
-        - Trading service generates 1-5 trades per deal
-        - Sum of trade amounts matches deal amount (±$0.01 for rounding)
+        - Each deal starts with empty status ""
+        - Trading service captures deals and sets status to "pending"
+        - Trading service generates trades incrementally (10-30% of remaining amount)
+        - Each trade waits 0.5-1.0 seconds before being marked as "filled"
+        - Trades start as "pending", then transition to "filled"
+        - Deals are marked as "executed" when fully filled
+        - Sum of trade amounts exactly matches deal amount
         - Federation works (can query Deal.trades across services)
     
-    Timing Considerations:
-        - createDeals mutation: ~5 seconds (1 second per deal)
-        - Event processing latency: ~1-2 seconds
-        - Total test time: ~8-10 seconds
+    Timing Considerations (Sequential Processing):
+        - createDeals mutation: ~5 seconds (1 second stagger per deal)
+        - Deal processing: ~15 seconds total for 5 deals
+          * Each deal processed sequentially (one at a time)
+          * Each trade takes 0.5-1.0s to generate and fill
+          * ~3-5 trades per deal * 0.75s average = 2-4s per deal
+        - Total test time: ~20-25 seconds
     """
     try:
         # Setup GraphQL client
@@ -115,7 +123,7 @@ async def test_manual_deal_creation_triggers_trades():
                 assert deal["id"], "Deal should have ID"
                 assert deal["amount"] > 0, "Deal should have positive amount"
                 assert deal["borrower"], "Deal should have borrower"
-                assert deal["status"] == "pending", "New deals should have pending status"
+                assert deal["status"] == "", "New deals should have empty status until trading service captures them"
                 assert deal["interestRate"] > 0, "Deal should have interest rate"
                 assert deal["termMonths"] > 0, "Deal should have term months"
                 assert deal["createdAt"], "Deal should have creation timestamp"
@@ -147,8 +155,10 @@ async def test_manual_deal_creation_triggers_trades():
                 assert deal_id in all_deal_ids, f"Created deal {deal_id} should be in database"
             
             # Step 3: Wait for trading service to process events
-            print("\n[Test] Waiting 3 seconds for trading service to process events...")
-            await asyncio.sleep(3.0)
+            # With sequential processing and 0.5-1.0s delays per trade, this takes longer
+            # 5 deals * ~3 trades/deal * ~0.75s/trade = ~11-12 seconds + processing overhead
+            print("\n[Test] Waiting 15 seconds for trading service to process events sequentially...")
+            await asyncio.sleep(15.0)
             
             # Step 4: Query federated deals with trades field
             print("\n[Test] Querying federated deals with trades...")
@@ -192,8 +202,9 @@ async def test_manual_deal_creation_triggers_trades():
                 deal_amount = deal["amount"]
                 
                 # Verify trades were generated
+                # With incremental trading (10-30% per trade), expect multiple trades
                 assert len(trades) > 0, f"Deal {deal_id} should have at least one trade"
-                assert len(trades) <= 5, f"Deal {deal_id} should have at most 5 trades"
+                # No upper limit - trades generated until deal is fully filled
                 
                 print(f"[Test]   - Deal {deal_id} ({deal['borrower']}): ${deal_amount:,.2f}")
                 print(f"[Test]     Generated {len(trades)} trade(s)")
@@ -209,11 +220,11 @@ async def test_manual_deal_creation_triggers_trades():
                     total_trade_amount += trade["amount"]
                     print(f"[Test]       * {trade['side']} ${trade['amount']:,.2f} @ {trade['price']}")
                 
-                # Step 6: Verify trade amounts sum to deal amount
-                # Allow $0.01 difference for rounding errors
+                # Step 6: Verify trade amounts sum exactly to deal amount
+                # With last trade adjustment, should match exactly (or within floating point precision)
                 difference = abs(total_trade_amount - deal_amount)
                 assert difference <= 0.01, \
-                    f"Trade amounts (${total_trade_amount:,.2f}) should sum to deal amount (${deal_amount:,.2f})"
+                    f"Trade amounts (${total_trade_amount:,.2f}) should exactly match deal amount (${deal_amount:,.2f})"
                 
                 print(f"[Test]     Total: ${total_trade_amount:,.2f} (diff: ${difference:.2f})")
             
@@ -389,4 +400,6 @@ async def test_deals_arrive_with_staggered_timing():
             
     except Exception as e:
         pytest.fail(f"Timing test failed: {e}")
+
+
 

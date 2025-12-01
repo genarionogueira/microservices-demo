@@ -30,11 +30,11 @@ class Deal(BaseModel):
         - Audit timestamps
     
     Lifecycle States (status field):
-        - "pending": Deal has been originated, awaiting review
-        - "approved": Deal has been approved for funding
-        - "funded": Deal has been fully funded via trades
-        - "rejected": Deal did not meet criteria
-        - "cancelled": Deal was cancelled before completion
+        - "" (empty): Deal has been created, not yet captured by trading service
+        - "pending": Trading service is processing the deal and generating trades
+        - "executed": All trades for this deal have been filled (completed)
+        - "rejected": Deal did not meet criteria (future use)
+        - "cancelled": Deal was cancelled before completion (future use)
     
     Persistence:
         Stored in MongoDB "deals" collection with _id mapped to this id field.
@@ -48,7 +48,7 @@ class Deal(BaseModel):
         id: Unique identifier (MongoDB ObjectId as string)
         amount: Total loan amount in dollars (e.g., 50000.00)
         borrower: Name of the borrowing entity (e.g., "Acme Corporation")
-        status: Current state in the deal pipeline (e.g., "pending")
+        status: Current state in the deal pipeline (e.g., "", "pending", "executed")
         interest_rate: Annual interest rate as percentage (e.g., 5.75 = 5.75%)
         term_months: Loan term length in months (e.g., 36 = 3 years)
         created_at: ISO 8601 timestamp when deal was created (UTC)
@@ -59,7 +59,7 @@ class Deal(BaseModel):
             id="507f1f77bcf86cd799439011",
             amount=50000.00,
             borrower="Acme Corporation",
-            status="pending",
+            status="",  # Empty until trading service captures it
             interest_rate=5.75,
             term_months=36,
             created_at="2025-11-28T10:30:00Z",
@@ -83,8 +83,8 @@ class DealEvent(BaseModel):
     Events are published to Redis Streams and consumed by subscribers.
     
     Event Types:
-        - "ADD": New deal was created (triggers trade generation)
-        - "UPDATE": Deal was modified (status change, etc.)
+        - "ADD": New deal was created (triggers trade generation by trading service)
+        - "UPDATE": Deal was modified (e.g., status changed from "" to "pending" to "executed")
         - "DELETE": Deal was removed from the system
     
     Attributes:

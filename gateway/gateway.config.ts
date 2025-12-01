@@ -5,6 +5,12 @@ export const gatewayConfig = defineConfig({
   port: 4000,
   hostname: '0.0.0.0',
   
+  // CORS configuration for cross-origin requests (UI on port 3000, gateway on port 4000)
+  cors: {
+    origin: '*', // Allow all origins (use '*' instead of boolean)
+    credentials: true,
+  },
+  
   // Enable hot-reload: Gateway watches supergraph file for changes
   // When schema-poller updates the file, gateway automatically reloads
   pollingInterval: 10000, // Check for file changes every 10 seconds (minimum allowed)
@@ -32,6 +38,8 @@ export const gatewayConfig = defineConfig({
     },
     trading: {
       endpoint: 'http://trading-svc:8000/graphql',
+      // WebSocket endpoint for subscriptions
+      subscriptionsEndpoint: 'ws://trading-svc:8000/graphql',
     },
   },
   

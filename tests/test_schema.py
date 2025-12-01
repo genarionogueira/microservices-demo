@@ -75,7 +75,7 @@ async def test_add_deal_mutation():
     deal = result.data["addDeal"]
     assert deal["amount"] == 100000.0
     assert deal["borrower"] == "Test Company"
-    assert deal["status"] == "pending"
+    assert deal["status"] == ""  # New deals start with empty status
     assert deal["interestRate"] == 5.5
     assert deal["termMonths"] == 36
     assert "id" in deal
@@ -179,7 +179,7 @@ async def test_deal_updates_subscription_from_id_exclusive(monkeypatch):
         "_id": "deal-2",
         "amount": 123000.0,
         "borrower": "Replay Test Co",
-        "status": "pending",
+        "status": "",  # New deals start with empty status
         "interest_rate": 5.5,
         "term_months": 24,
         "created_at": now,
@@ -248,7 +248,7 @@ async def test_deal_updates_subscription_replays_multiple_events(monkeypatch):
         "_id": "deal-1",
         "amount": 111000.0,
         "borrower": "Replay One",
-        "status": "pending",
+        "status": "",  # New deals start with empty status
         "interest_rate": 4.5,
         "term_months": 12,
         "created_at": now,
@@ -258,7 +258,7 @@ async def test_deal_updates_subscription_replays_multiple_events(monkeypatch):
         "_id": "deal-2",
         "amount": 222000.0,
         "borrower": "Replay Two",
-        "status": "pending",
+        "status": "",  # New deals start with empty status
         "interest_rate": 6.0,
         "term_months": 36,
         "created_at": now,

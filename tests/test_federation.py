@@ -34,7 +34,7 @@ async def test_deal_entity_reference_resolution():
                 "_id": "deal-123",
                 "amount": 50000.0,
                 "borrower": "Test Company",
-                "status": "pending",
+                "status": "",  # New deals start with empty status
                 "interest_rate": 5.5,
                 "term_months": 36,
                 "created_at": "2024-01-01T00:00:00Z",
@@ -71,7 +71,7 @@ async def test_deal_entity_reference_resolution():
     assert deal["id"] == "deal-123"
     assert deal["amount"] == 50000.0
     assert deal["borrower"] == "Test Company"
-    assert deal["status"] == "pending"
+    assert deal["status"] == ""  # New deals start with empty status
     assert deal["interestRate"] == 5.5
     assert deal["termMonths"] == 36
 
@@ -311,7 +311,7 @@ async def test_deals_query_still_works_with_federation():
                     "_id": "deal-1",
                     "amount": 100000.0,
                     "borrower": "Company A",
-                    "status": "pending",
+                    "status": "",  # New deals start with empty status
                     "interest_rate": 5.0,
                     "term_months": 24,
                     "created_at": "2024-01-01T00:00:00Z",

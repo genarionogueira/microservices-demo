@@ -63,7 +63,7 @@ except ImportError:  # pragma: no cover - runtime fallback for Docker
     from src.service import create_service
 
 from .models import Trade as TradeModel
-from .resolvers import Query, Deal, Trade
+from .resolvers import Query, Subscription, Deal, Trade
 from .engine import TradingService
 
 
@@ -78,7 +78,7 @@ app = create_service(
     # GraphQL operation resolvers
     query_resolver=Query,  # queries { trades { ... } }
     mutation_resolver=None,  # No mutations (trades are auto-generated)
-    subscription_resolver=None,  # No subscriptions yet (see TradeEvent for future)
+    subscription_resolver=Subscription,  # subscriptions { tradeUpdates { ... } }
     
     # Background services
     background_services=[TradingService],  # Consumes deal events, generates trades

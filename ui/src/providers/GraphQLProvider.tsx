@@ -8,3 +8,5 @@ export function GraphQLProvider({ children }: { children: ReactNode }) {
   return <Provider value={urqlClient}>{children}</Provider>
 }
 
+
+

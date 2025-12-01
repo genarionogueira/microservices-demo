@@ -47,6 +47,9 @@ const schemaCache = new Map();
 // Service availability tracking
 const serviceAvailability = new Map();
 
+// Track if this is the first poll (to force initial composition)
+let isInitialPoll = true;
+
 /**
  * Introspection query to fetch schema SDL
  */
@@ -203,18 +206,26 @@ async function checkSubgraph(subgraph) {
     const previousHash = schemaCache.get(subgraph.name);
     const wasAvailable = serviceAvailability.get(subgraph.name);
     
-    // Update availability
-    serviceAvailability.set(subgraph.name, true);
-    
     // Check if schema changed
     const schemaChanged = previousHash && previousHash !== hash;
-    const serviceRecovered = !wasAvailable && wasAvailable !== undefined;
+    // BUG FIX: Service is considered "recovered" if:
+    // 1. It was explicitly unavailable (wasAvailable === false), OR
+    // 2. It's the first time we're seeing it available (wasAvailable === undefined AND we have no cached schema)
+    // This ensures recomposition when services come online after gateway startup
+    const serviceRecovered = wasAvailable === false || (wasAvailable === undefined && !previousHash);
+    
+    // Update availability
+    serviceAvailability.set(subgraph.name, true);
     
     // Update cache
     schemaCache.set(subgraph.name, hash);
     
     if (serviceRecovered) {
-      console.log(`[${subgraph.name}] ✓ Service came back online`);
+      console.log(`[${subgraph.name}] ✓ Service came back online (triggering recomposition)`);
+    } else if (schemaChanged) {
+      console.log(`[${subgraph.name}] ⚡ Schema changed (hash: ${hash.substring(0, 8)}...)`);
+    } else {
+      console.log(`[${subgraph.name}] ✓ Available (no changes)`);
     }
     
     return {
@@ -291,8 +302,9 @@ async function composeSupergraph() {
   try {
     console.log('[compose] Starting supergraph composition...');
     
+    // Use .graphql.new extension to avoid file format issues with .tmp
     const { stdout, stderr } = await execAsync(
-      'npx mesh-compose -o supergraph.graphql.tmp',
+      'npx mesh-compose -o supergraph.new.graphql',
       { timeout: COMPOSITION_TIMEOUT }
     );
     
@@ -301,17 +313,17 @@ async function composeSupergraph() {
     }
     
     // Validate that the file was created and is not empty
-    if (!existsSync('./supergraph.graphql.tmp')) {
+    if (!existsSync('./supergraph.new.graphql')) {
       throw new Error('Composition did not produce output file');
     }
     
-    const content = await readFile('./supergraph.graphql.tmp', 'utf8');
+    const content = await readFile('./supergraph.new.graphql', 'utf8');
     if (content.trim().length === 0) {
       throw new Error('Composed supergraph is empty');
     }
     
     // Atomic rename - this triggers the gateway's file watcher
-    await rename('./supergraph.graphql.tmp', './supergraph.graphql');
+    await rename('./supergraph.new.graphql', './supergraph.graphql');
     
     console.log('[compose] ✓ Supergraph composed successfully');
     console.log('[compose] Gateway will hot-reload the new schema');
@@ -319,11 +331,17 @@ async function composeSupergraph() {
     return true;
   } catch (error) {
     console.error('[compose] ✗ Composition failed:', error.message);
+    if (error.stderr) {
+      console.error('[compose] stderr:', error.stderr);
+    }
+    if (error.stdout) {
+      console.error('[compose] stdout:', error.stdout);
+    }
     
     // Clean up temp file if it exists
     try {
-      if (existsSync('./supergraph.graphql.tmp')) {
-        await unlink('./supergraph.graphql.tmp');
+      if (existsSync('./supergraph.new.graphql')) {
+        await unlink('./supergraph.new.graphql');
       }
     } catch (cleanupError) {
       // Ignore cleanup errors
@@ -337,6 +355,7 @@ async function composeSupergraph() {
  * Main polling loop
  */
 async function pollSubgraphs() {
+  console.log('\n[poller] ========== Polling Cycle ==========');
   console.log('[poller] Checking subgraphs for schema changes...');
   
   // Check all subgraphs in parallel
@@ -348,24 +367,41 @@ async function pollSubgraphs() {
   const unavailable = results.filter(r => !r.available);
   const changed = results.filter(r => r.changed || r.recovered);
   
-  console.log(`[poller] Status: ${available.length} available, ${unavailable.length} unavailable`);
+  console.log(`[poller] Status: ${available.length}/${SUBGRAPHS.length} available`);
+  console.log(`[poller] Available: [${available.map(s => s.name).join(', ')}]`);
+  if (unavailable.length > 0) {
+    console.log(`[poller] Unavailable: [${unavailable.map(s => s.name).join(', ')}]`);
+  }
   
   // Check minimum services requirement
   if (available.length < REQUIRE_MIN_SERVICES) {
     console.warn(`[poller] ⚠ Only ${available.length} service(s) available (minimum: ${REQUIRE_MIN_SERVICES})`);
     console.warn('[poller] Skipping composition until more services are available');
+    isInitialPoll = false; // Clear flag even if we skip
     return;
   }
   
-  // If any schema changed or service recovered, recompose
-  if (changed.length > 0) {
-    const changeReasons = changed.map(c => {
-      if (c.recovered) return `${c.name} (recovered)`;
-      if (c.changed) return `${c.name} (schema changed)`;
-      return c.name;
-    });
+  // Determine if we should recompose:
+  // 1. If any schema changed or service recovered, OR
+  // 2. If this is the initial poll (ensures all available services are composed on startup)
+  const shouldRecompose = changed.length > 0 || isInitialPoll;
+  
+  if (shouldRecompose) {
+    let reason;
+    if (isInitialPoll) {
+      reason = 'Initial composition';
+      isInitialPoll = false; // Clear flag after first use
+    } else {
+      const changeReasons = changed.map(c => {
+        if (c.recovered) return `${c.name} (recovered)`;
+        if (c.changed) return `${c.name} (schema changed)`;
+        return c.name;
+      });
+      reason = changeReasons.join(', ');
+    }
     
-    console.log(`[poller] 🔄 Schema changes detected: ${changeReasons.join(', ')}`);
+    console.log(`[poller] 🔄 Recomposition triggered: ${reason}`);
+    console.log(`[poller] Composing supergraph with: [${available.map(s => s.name).join(', ')}]`);
     
     // Generate new config with available services
     await generateMeshConfig(available);
@@ -374,13 +410,15 @@ async function pollSubgraphs() {
     const success = await composeSupergraph();
     
     if (success) {
-      console.log('[poller] ✓ Schema update completed successfully');
+      console.log('[poller] ✅ Schema update completed successfully');
+      console.log('[poller] Gateway will hot-reload the new schema within 10 seconds');
     } else {
-      console.error('[poller] ✗ Schema update failed - keeping previous schema');
+      console.error('[poller] ❌ Schema update failed - keeping previous schema');
     }
   } else {
-    console.log('[poller] No changes detected');
+    console.log('[poller] ✓ No changes detected - schema is up to date');
   }
+  console.log('[poller] ===================================\n');
 }
 
 /**

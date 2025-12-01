@@ -85,7 +85,7 @@ def generate_random_deal_data() -> dict:
     return {
         "amount": round(amount, 2),  # Round to cents
         "borrower": borrower,
-        "status": "pending",  # All new deals start as pending
+        "status": "",  # No status until trading service captures it
         "interest_rate": interest_rate,
         "term_months": term_months,
         "created_at": now,
